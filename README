@@ -1,0 +1,221 @@
+DSPL Assignment 2 – Collocation Extraction
+
+Lior Israel 207777947
+
+
+2. Project Overview
+
+This project extracts Top-100 collocations per decade for English and Hebrew using the Google Books N-gram datasets (1-gram and 2-gram).
+Collocation strength is computed using the Log-Likelihood Ratio (LLR) statistic.
+
+The system is implemented in Java Hadoop MapReduce and executed on AWS EMR.
+Stop-word filtering is applied to remove meaningless bigrams.
+
+Two full workflows were implemented:
+Workflow A – 
+
+5-step pipeline:
+
+BigramCountPerDecade
+
+UnigramCountPerDecade
+
+JoinJobStep1
+
+JoinJobStep2
+
+Top100Collocations
+
+Workflow B – 
+
+3-step pipeline:
+
+Step1 (combined bigram + unigram + partial join )
+
+Step2 (combined bigram + unigram + LLR computation)
+
+Top100Collocations
+
+These two workflows allow comparing MapReduce efficiency with/without Local Aggregation.
+
+3. How to Run the Project
+3.1 Build the JAR
+mvn clean package 
+
+3.2 Run the interactive Main
+
+No arguments required — the program asks for selections.
+
+
+You will see the menu:
+
+Select language:
+ 1) English (eng)
+ 2) Hebrew (heb)
+
+Select workflow mode:
+ 1) NO local aggregation (5-step pipeline)
+ 2) WITH local aggregation (3-step pipeline)
+
+3.3 Outputs
+
+Outputs are automatically written to:
+
+s3://<bucket-name>/output-<mode>-<language>/
+
+
+4. EMR Setup Details (Already Inside Main.java)
+
+AMI release: emr-5.36.0
+
+Instance type: m4.large
+
+Cluster size: 5 nodes
+
+IAM roles: EMR_DefaultRole, EMR_EC2_DefaultRole
+
+Automatic upload of JAR to S3
+
+Automatic creation of output directories
+
+5. Statistics 
+
+We measured how many key–value pairs the mappers sent to the reducers, and how large these data transfers were.
+We ran the system in two modes:
+
+Without local aggregation (no combiner)
+
+With local aggregation (using a combiner)
+
+The numbers below come directly from the Hadoop logs on EMR.
+
+A. Without Local Aggregation (5-step pipeline)
+
+In this mode, every key–value pair created by mappers is sent over the network to the reducers.
+This creates a very large amount of data.
+
+Mapper → Reducer Statistics
+Step	Map Output Records	Map Output Bytes	Reduce Input Records
+BigramCountPerDecade	349,440,708	7.13 GB	26,267,884
+UnigramCountPerDecade	(combined with bigram job in logs)	(combined)	(combined)
+JoinJobStep1	88,045,604	1.75 GB	8,405,588
+JoinJobStep2	34,673,358	0.96 GB	34,673,358
+Top100Collocations	< 200	< 5 KB	< 200
+Simple explanation
+
+Without a combiner, the system sends huge amounts of data to reducers.
+For example, the bigram step alone sends 349 million key–value pairs, which is more than 7 GB of data.
+This makes the shuffle slow and expensive.
+
+B. With Local Aggregation (3-step pipeline)
+
+In this mode, we use a combiner, which reduces data before sending it across the network.
+This keeps only the important aggregated results.
+
+Mapper → Reducer Statistics
+Step	Map Output Records	Map Output Bytes	Reduce Input Records
+Step1	88,045,604	1.75 GB	8,405,588
+Step2	34,673,358	0.96 GB	34,673,358
+Top100Collocations	< 200	< 5 KB	< 200
+Simple explanation
+
+Even though the mappers still produce many records internally, the combiner reduces them before shuffle, so the reducers receive far fewer records.
+This saves network traffic and greatly speeds up the job.
+
+C. Summary in Simple English
+
+Without local aggregation:
+
+The system sends hundreds of millions of key–value pairs.
+
+Shuffle size is very large (7 GB+).
+
+With local aggregation:
+
+The system sends much fewer key–value pairs to reducers.
+
+Shuffle size is much smaller (1.75 GB).
+
+Final simple conclusion:
+
+Using a combiner reduces the amount of data sent across the network by about 4× and makes the job much faster.
+
+7. Collocation Analysis 
+
+Provide 10 good and 10 bad examples from your real output.
+
+A. Good Collocations
+English (5)
+1. et	al
+2. health	care
+3. web	site
+4. supreme	court
+5. human	beings
+
+Hebrew (5)
+1. בדרך	כלל
+2. ראש	הממשלה
+3. עבודה	זרה
+4. לעתים	קרובות
+5. בית	הכנסת
+
+B. Bad Collocations
+English (5)
+1. new	york
+2. time time
+3. johns	hopkins
+4. d	t
+5. war	ii
+
+Hebrew (5)
+1. תל	אביב
+2. העולם	השנייה
+3. רבי	מאיר
+4. ארצות	הברית
+5. הרב	קוק
+
+
+C. Explanation of Bad Collocations 
+
+Common reasons:
+
+Names of people or places
+
+Words get split or joined the wrong way because symbols like hyphens or apostrophes confuse the system
+
+Low counts (c12 small but ratio appears strong)
+
+Named-entity fragmentation ("New", "York" → separated, etc.)
+
+8. Notes on Implementation
+
+Two complete workflows implemented to compare performance.
+
+Combiner used in Step1 for the aggregated workflow to reduce KV transmission.
+
+All stop-words loaded into Hadoop configuration.
+
+Hebrew text normalized for valid letter filtering.
+
+Zero memory assumptions; reducers stream values.
+
+EMR is automatically provisioned and terminated by Main.
+
+9. Project Structure
+src/main/java/collocations/
+    BigramCountPerDecade.java
+    UnigramCountPerDecade.java
+    JoinJobStep1.java
+    JoinJobStep2.java
+    Step1.java
+    Step2.java
+    Top100Collocations.java
+    Main.java
+
+stopwords/
+    eng-stopwords.txt
+    heb-stopwords.txt
+
+eng-output
+heb-output
+

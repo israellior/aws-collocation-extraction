@@ -1,0 +1,9 @@
+new york	1978	10	5	3
+new york	1979	12	6	3
+new york	1980	20	7	4
+machine learning	1990	7	4	2
+machine learning	1991	12	6	3
+black hole	1985	3	2	1
+black hole	1986	8	3	2
+data structure	2001	15	9	4
+data structure	2002	18	10	5
