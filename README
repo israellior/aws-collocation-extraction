@@ -1,207 +1,111 @@
-DSPL Assignment 2 – Collocation Extraction
+# AWS Collocation Extraction
 
-Lior Israel 207777947
+A large-scale distributed NLP pipeline built with Hadoop MapReduce on AWS EMR.
 
+The system extracts the Top-100 collocations per decade for both English and Hebrew using the Google Books N-Gram datasets. Collocation strength is computed using the Log-Likelihood Ratio (LLR) statistical method.
 
-2. Project Overview
+The project was designed to analyze large text corpora efficiently using distributed processing and optimized MapReduce workflows.
 
-This project extracts Top-100 collocations per decade for English and Hebrew using the Google Books N-gram datasets (1-gram and 2-gram).
-Collocation strength is computed using the Log-Likelihood Ratio (LLR) statistic.
+## Features
 
-The system is implemented in Java Hadoop MapReduce and executed on AWS EMR.
-Stop-word filtering is applied to remove meaningless bigrams.
+* Distributed collocation extraction
+* Hadoop MapReduce processing
+* AWS EMR cluster execution
+* English and Hebrew dataset support
+* Stop-word filtering
+* Log-Likelihood Ratio (LLR) scoring
+* Optimized shuffle reduction using combiners
+* Comparative workflow performance analysis
 
-Two full workflows were implemented:
-Workflow A – 
+## Technologies
 
-5-step pipeline:
+* Java
+* Hadoop MapReduce
+* AWS EMR
+* AWS S3
+* Maven
+* Distributed Processing
+* NLP / Statistical Text Analysis
 
-BigramCountPerDecade
+## Processing Pipelines
 
-UnigramCountPerDecade
+Two complete distributed workflows were implemented to compare MapReduce efficiency with and without local aggregation.
 
-JoinJobStep1
+### Workflow A — Standard 5-Step Pipeline
 
-JoinJobStep2
+1. `BigramCountPerDecade`
+2. `UnigramCountPerDecade`
+3. `JoinJobStep1`
+4. `JoinJobStep2`
+5. `Top100Collocations`
 
-Top100Collocations
+### Workflow B — Optimized 3-Step Pipeline
 
-Workflow B – 
+1. `Step1`
+2. `Step2`
+3. `Top100Collocations`
 
-3-step pipeline:
+The optimized workflow combines aggregation stages and reduces shuffle traffic using local aggregation (combiners).
 
-Step1 (combined bigram + unigram + partial join )
+## Distributed Workflow
 
-Step2 (combined bigram + unigram + LLR computation)
+1. Read Google N-Gram datasets from S3
+2. Filter stop-words and invalid tokens
+3. Compute unigram and bigram statistics
+4. Calculate Log-Likelihood Ratio (LLR)
+5. Extract Top-100 collocations per decade
+6. Store outputs back to S3
 
-Top100Collocations
+## EMR Configuration
 
-These two workflows allow comparing MapReduce efficiency with/without Local Aggregation.
+* EMR Release: `emr-5.36.0`
+* Instance Type: `m4.large`
+* Cluster Size: 5 nodes
 
-3. How to Run the Project
-3.1 Build the JAR
-mvn clean package 
+The system automatically:
 
-3.2 Run the interactive Main
+* uploads the JAR to S3
+* creates output directories
+* provisions EMR clusters
+* terminates clusters after completion
 
-No arguments required — the program asks for selections.
+## Performance & Scalability
 
+The project compares two distributed execution strategies:
 
-You will see the menu:
+### Without Local Aggregation
 
-Select language:
- 1) English (eng)
- 2) Hebrew (heb)
+* Large shuffle traffic
+* Over 349 million mapper output records
+* More than 7 GB transferred during shuffle
 
-Select workflow mode:
- 1) NO local aggregation (5-step pipeline)
- 2) WITH local aggregation (3-step pipeline)
+### With Local Aggregation
 
-3.3 Outputs
+* Reduced network communication
+* Smaller shuffle size (~1.75 GB)
+* Faster execution and lower overhead
 
-Outputs are automatically written to:
+Using combiners reduced shuffle traffic by approximately 4×.
 
-s3://<bucket-name>/output-<mode>-<language>/
+## Example Collocations
 
+### English
 
-4. EMR Setup Details (Already Inside Main.java)
+* health care
+* supreme court
+* web site
+* human beings
 
-AMI release: emr-5.36.0
+### Hebrew
 
-Instance type: m4.large
+* בדרך כלל
+* ראש הממשלה
+* עבודה זרה
+* בית הכנסת
 
-Cluster size: 5 nodes
+## Project Structure
 
-IAM roles: EMR_DefaultRole, EMR_EC2_DefaultRole
-
-Automatic upload of JAR to S3
-
-Automatic creation of output directories
-
-5. Statistics 
-
-We measured how many key–value pairs the mappers sent to the reducers, and how large these data transfers were.
-We ran the system in two modes:
-
-Without local aggregation (no combiner)
-
-With local aggregation (using a combiner)
-
-The numbers below come directly from the Hadoop logs on EMR.
-
-A. Without Local Aggregation (5-step pipeline)
-
-In this mode, every key–value pair created by mappers is sent over the network to the reducers.
-This creates a very large amount of data.
-
-Mapper → Reducer Statistics
-Step	Map Output Records	Map Output Bytes	Reduce Input Records
-BigramCountPerDecade	349,440,708	7.13 GB	26,267,884
-UnigramCountPerDecade	(combined with bigram job in logs)	(combined)	(combined)
-JoinJobStep1	88,045,604	1.75 GB	8,405,588
-JoinJobStep2	34,673,358	0.96 GB	34,673,358
-Top100Collocations	< 200	< 5 KB	< 200
-Simple explanation
-
-Without a combiner, the system sends huge amounts of data to reducers.
-For example, the bigram step alone sends 349 million key–value pairs, which is more than 7 GB of data.
-This makes the shuffle slow and expensive.
-
-B. With Local Aggregation (3-step pipeline)
-
-In this mode, we use a combiner, which reduces data before sending it across the network.
-This keeps only the important aggregated results.
-
-Mapper → Reducer Statistics
-Step	Map Output Records	Map Output Bytes	Reduce Input Records
-Step1	88,045,604	1.75 GB	8,405,588
-Step2	34,673,358	0.96 GB	34,673,358
-Top100Collocations	< 200	< 5 KB	< 200
-Simple explanation
-
-Even though the mappers still produce many records internally, the combiner reduces them before shuffle, so the reducers receive far fewer records.
-This saves network traffic and greatly speeds up the job.
-
-C. Summary in Simple English
-
-Without local aggregation:
-
-The system sends hundreds of millions of key–value pairs.
-
-Shuffle size is very large (7 GB+).
-
-With local aggregation:
-
-The system sends much fewer key–value pairs to reducers.
-
-Shuffle size is much smaller (1.75 GB).
-
-Final simple conclusion:
-
-Using a combiner reduces the amount of data sent across the network by about 4× and makes the job much faster.
-
-7. Collocation Analysis 
-
-Provide 10 good and 10 bad examples from your real output.
-
-A. Good Collocations
-English (5)
-1. et	al
-2. health	care
-3. web	site
-4. supreme	court
-5. human	beings
-
-Hebrew (5)
-1. בדרך	כלל
-2. ראש	הממשלה
-3. עבודה	זרה
-4. לעתים	קרובות
-5. בית	הכנסת
-
-B. Bad Collocations
-English (5)
-1. new	york
-2. time time
-3. johns	hopkins
-4. d	t
-5. war	ii
-
-Hebrew (5)
-1. תל	אביב
-2. העולם	השנייה
-3. רבי	מאיר
-4. ארצות	הברית
-5. הרב	קוק
-
-
-C. Explanation of Bad Collocations 
-
-Common reasons:
-
-Names of people or places
-
-Words get split or joined the wrong way because symbols like hyphens or apostrophes confuse the system
-
-Low counts (c12 small but ratio appears strong)
-
-Named-entity fragmentation ("New", "York" → separated, etc.)
-
-8. Notes on Implementation
-
-Two complete workflows implemented to compare performance.
-
-Combiner used in Step1 for the aggregated workflow to reduce KV transmission.
-
-All stop-words loaded into Hadoop configuration.
-
-Hebrew text normalized for valid letter filtering.
-
-Zero memory assumptions; reducers stream values.
-
-EMR is automatically provisioned and terminated by Main.
-
-9. Project Structure
+```text
 src/main/java/collocations/
     BigramCountPerDecade.java
     UnigramCountPerDecade.java
@@ -211,11 +115,34 @@ src/main/java/collocations/
     Step2.java
     Top100Collocations.java
     Main.java
+```
 
-stopwords/
-    eng-stopwords.txt
-    heb-stopwords.txt
+## Build
 
-eng-output
-heb-output
+```bash
+mvn clean package
+```
 
+## Run
+
+```bash
+java -jar target/collocations.jar
+```
+
+The program provides an interactive menu for:
+
+* language selection
+* workflow selection
+* automatic EMR execution
+
+## Learning Outcomes
+
+This project strengthened my understanding of:
+
+* Distributed systems
+* Hadoop MapReduce internals
+* AWS EMR infrastructure
+* Distributed NLP pipelines
+* Shuffle optimization
+* Scalability and performance analysis
+* Large-scale data processing
